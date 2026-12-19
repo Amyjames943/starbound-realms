@@ -40,4 +40,17 @@ describe('ResourceSetupBanner', () => {
     expect(button).toBeDisabled();
     expect(onSetUp).not.toHaveBeenCalled();
   });
+
+  it('hides once all trustlines are established', () => {
+    const onSetUp = vi.fn();
+    const { container, rerender } = render(
+      <ResourceSetupBanner missing={['IRON', 'PLSM']} isSettingUp={false} onSetUp={onSetUp} />
+    );
+
+    expect(screen.getByText(/IRON, PLSM/)).toBeInTheDocument();
+
+    rerender(<ResourceSetupBanner missing={[]} isSettingUp={false} onSetUp={onSetUp} />);
+
+    expect(container).toBeEmptyDOMElement();
+  });
 });

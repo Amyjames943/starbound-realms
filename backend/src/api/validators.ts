@@ -37,6 +37,21 @@ export function parseIntegerId(raw: string, label: string, max = Number.MAX_SAFE
   return id;
 }
 
+/** Default maximum length for free-text fields such as display names or trade offer notes. */
+export const MAX_FREE_TEXT_LENGTH = 64;
+
+/**
+ * Returns the trimmed free-text value when it does not exceed `maxLength`.
+ * Throws a 400 error if the value is overlong.
+ */
+export function parseFreeText(raw: string, label: string, maxLength = MAX_FREE_TEXT_LENGTH): string {
+  const value = raw.trim();
+  if (value.length > maxLength) {
+    throw badRequest(`${label} must be at most ${maxLength} characters`);
+  }
+  return value;
+}
+
 /**
  * Wraps a parser as a `router.param` callback, so a route parameter is checked
  * before any handler for that route runs. A thrown 400 goes to the error handler.
