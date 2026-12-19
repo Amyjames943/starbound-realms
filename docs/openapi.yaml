@@ -21,6 +21,12 @@ paths:
                   status: { type: string, example: ok }
                   timestamp: { type: string, format: date-time }
         '503': { description: A dependency is degraded }
+  /health/deep:
+    get:
+      summary: Check the database and the Soroban RPC endpoint
+      responses:
+        '200': { description: Database and RPC are reachable }
+        '503': { description: A dependency is unreachable or not configured }
   /health/liveness:
     get:
       summary: Check that the process is up
@@ -128,6 +134,10 @@ paths:
     get:
       summary: Get the player leaderboard
       responses: { '200': { description: Ranked players } }
+  /leaderboard/alliances:
+    get:
+      summary: Get the alliance leaderboard
+      responses: { '200': { description: Alliances ranked by combined systems owned } }
   /trades:
     get:
       summary: List open trade offers

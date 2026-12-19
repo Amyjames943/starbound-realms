@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { ResourceType } from '@starbound-realms/sdk';
 import { ResourceBalances as Balances } from '../hooks/useResourceBalances';
 
@@ -6,6 +7,19 @@ const RESOURCES: { type: ResourceType; code: string }[] = [
   { type: 'Energy', code: 'NRGY' },
   { type: 'Plasma', code: 'PLSM' },
 ];
+
+/** Visually hidden but still read by screen readers. */
+const visuallyHidden: React.CSSProperties = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  padding: 0,
+  margin: '-1px',
+  overflow: 'hidden',
+  clip: 'rect(0, 0, 0, 0)',
+  whiteSpace: 'nowrap',
+  border: 0,
+};
 
 const styles: Record<string, React.CSSProperties> = {
   panel: {
@@ -43,8 +57,27 @@ export interface ResourceBalancesProps {
   balances: Balances | null;
 }
 
+/** Summarises how each balance moved between two snapshots, e.g. "+50 Iron, -6 Plasma". */
+function describeBalanceChanges(previous: Balances | null, next: Balances | null): string {
+  if (!previous || !next) {
+    return '';
+  }
+  return RESOURCES.flatMap(({ type }) => {
+    const delta = next[type] - previous[type];
+    return delta === 0n ? [] : [`${delta > 0n ? '+' : ''}${delta.toString()} ${type}`];
+  }).join(', ');
+}
+
 /** Shows the connected player's resource balances, next to where resources get spent. */
 export function ResourceBalances({ balances }: ResourceBalancesProps) {
+  const previousBalances = useRef<Balances | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  useEffect(() => {
+    setAnnouncement(describeBalanceChanges(previousBalances.current, balances));
+    previousBalances.current = balances;
+  }, [balances]);
+
   if (!balances) {
     return null;
   }
@@ -59,6 +92,9 @@ export function ResourceBalances({ balances }: ResourceBalancesProps) {
             {code}
           </div>
         ))}
+      </div>
+      <div role="status" aria-live="polite" aria-atomic="true" style={visuallyHidden}>
+        {announcement}
       </div>
     </div>
   );

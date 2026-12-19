@@ -73,3 +73,21 @@ describe('ResourceBalances', () => {
     expect(screen.getByText(/error/i)).toBeInTheDocument();
   });
 });
+
+describe('ResourceBalances live region (#412)', () => {
+  it('announces the balance changes when a balance moves', () => {
+    const { rerender } = render(
+      <ResourceBalances balances={{ Iron: 100n, Energy: 45n, Plasma: 10n }} />
+    );
+    rerender(<ResourceBalances balances={{ Iron: 150n, Energy: 45n, Plasma: 4n }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('+50 Iron, -6 Plasma');
+  });
+
+  it('leaves the announcement empty when nothing changed', () => {
+    const { rerender } = render(
+      <ResourceBalances balances={{ Iron: 100n, Energy: 45n, Plasma: 10n }} />
+    );
+    rerender(<ResourceBalances balances={{ Iron: 100n, Energy: 45n, Plasma: 10n }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+});

@@ -76,6 +76,14 @@ const styles: Record<string, React.CSSProperties> = {
     color: 'var(--text)',
     padding: '0.2rem 0',
   },
+  confirmBox: {
+    border: '1px solid #ef4444',
+    borderRadius: '6px',
+    padding: '0.75rem',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: '0.5rem',
+  },
   statusText: {
     fontSize: '0.85rem',
     color: 'var(--text-muted)',
@@ -110,6 +118,7 @@ export function AlliancePanel({
   const [joinId, setJoinId] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isConfirmingLeave, setIsConfirmingLeave] = useState(false);
 
   if (isLoading) {
     return <LoadingIndicator label="Loading alliance data…" />;
@@ -194,14 +203,52 @@ export function AlliancePanel({
             </div>
           </div>
 
-          {onLeaveAlliance && (
+          {onLeaveAlliance && !isConfirmingLeave && (
             <button
-              onClick={handleLeave}
+              onClick={() => setIsConfirmingLeave(true)}
               disabled={isSubmitting}
               style={styles.dangerButton}
             >
               {isSubmitting ? 'Leaving…' : 'Leave Alliance'}
             </button>
+          )}
+
+          {onLeaveAlliance && isConfirmingLeave && (
+            <div
+              role="alertdialog"
+              aria-labelledby="leave-alliance-title"
+              aria-describedby="leave-alliance-message"
+              style={styles.confirmBox}
+            >
+              <strong id="leave-alliance-title" style={{ color: 'var(--text)' }}>
+                Leave {currentAlliance.name}?
+              </strong>
+              <p id="leave-alliance-message" style={styles.statusText}>
+                Leaving removes you from this alliance. Confirm to continue.
+              </p>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setIsConfirmingLeave(false)}
+                  disabled={isSubmitting}
+                  style={{ ...styles.dangerButton, alignSelf: 'auto', color: 'var(--text)', borderColor: 'var(--border)' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsConfirmingLeave(false);
+                    void handleLeave();
+                  }}
+                  disabled={isSubmitting}
+                  style={{ ...styles.dangerButton, alignSelf: 'auto', background: '#ef4444', color: '#080b14' }}
+                >
+                  Confirm leave
+                </button>
+              </div>
+            </div>
           )}
         </div>
       ) : (

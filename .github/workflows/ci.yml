@@ -145,6 +145,10 @@ jobs:
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
 
+      - name: Warn on storage writes without require_auth (#411)
+        # Heuristic and warning-only: the script annotates findings and exits 0.
+        run: python3 scripts/check-contract-auth.py
+
       - name: Clippy (#96)
         run: cargo clippy --all-targets -- -D warnings
 
@@ -255,6 +259,9 @@ jobs:
       - name: Type check backend
         run: pnpm exec tsc --noEmit
         working-directory: backend
+
+      - name: Check openapi.yaml matches mounted routes (#404)
+        run: node scripts/check-openapi-drift.mjs
 
   # ── Frontend ─────────────────────────────────────────────────────────────────
   frontend:

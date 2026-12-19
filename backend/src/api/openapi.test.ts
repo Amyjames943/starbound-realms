@@ -33,6 +33,7 @@ const ROUTER_MOUNTS: Array<[string, Router]> = [
 /** Routes registered directly on `app` in src/index.ts. */
 const APP_LEVEL_OPERATIONS = [
   'GET /health',
+  'GET /health/deep',
   'GET /health/liveness',
   'GET /health/readiness',
   'GET /metrics',

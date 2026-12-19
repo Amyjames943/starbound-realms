@@ -103,3 +103,68 @@ describe('AlliancePanel component', () => {
     expect(screen.getByRole('button', { name: /leave alliance/i })).toBeInTheDocument();
   });
 });
+
+describe('AlliancePanel leave confirmation (#413)', () => {
+  const player = 'GPLAYERADDRESS1111111111111111111111111111111111111111111111';
+  const alliance = {
+    id: 'alliance-1',
+    name: 'Galactic Empire',
+    leader: 'GLEADER3333333333333333333333333333333333333333333333333333',
+    members: [player],
+  };
+
+  it('requires confirmation before calling onLeaveAlliance', async () => {
+    const onLeave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <AlliancePanel
+        playerAddress={player}
+        currentAlliance={alliance}
+        onCreateAlliance={vi.fn()}
+        onJoinAlliance={vi.fn()}
+        onLeaveAlliance={onLeave}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /leave alliance/i }));
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('does not leave when the player cancels', async () => {
+    const onLeave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <AlliancePanel
+        playerAddress={player}
+        currentAlliance={alliance}
+        onCreateAlliance={vi.fn()}
+        onJoinAlliance={vi.fn()}
+        onLeaveAlliance={onLeave}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /leave alliance/i }));
+    await user.click(screen.getByRole('button', { name: /cancel/i }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onLeave).not.toHaveBeenCalled();
+  });
+
+  it('leaves the alliance once the player confirms', async () => {
+    const onLeave = vi.fn().mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(
+      <AlliancePanel
+        playerAddress={player}
+        currentAlliance={alliance}
+        onCreateAlliance={vi.fn()}
+        onJoinAlliance={vi.fn()}
+        onLeaveAlliance={onLeave}
+      />
+    );
+
+    await user.click(screen.getByRole('button', { name: /leave alliance/i }));
+    await user.click(screen.getByRole('button', { name: /confirm leave/i }));
+    expect(onLeave).toHaveBeenCalledTimes(1);
+  });
+});
