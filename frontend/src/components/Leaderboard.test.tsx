@@ -62,4 +62,21 @@ describe('Leaderboard', () => {
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/failed/i)).not.toBeInTheDocument();
   });
+
+  it('breaks ties in ranking deterministically by player address', () => {
+    render(
+      <Leaderboard
+        players={[
+          entry({ address: 'GZPLAYER', systemsOwned: 5, battlesWon: 3, battlesLost: 1 }),
+          entry({ address: 'GAPLAYER', systemsOwned: 5, battlesWon: 3, battlesLost: 1 }),
+        ]}
+        isLoading={false}
+        error={null}
+      />
+    );
+
+    const items = screen.getAllByRole('listitem');
+    expect(items[0]).toHaveTextContent('GAPLAYER');
+    expect(items[1]).toHaveTextContent('GZPLAYER');
+  });
 });

@@ -108,4 +108,25 @@ describe('startIndexer', () => {
     const nextLedger = await options.runPollCycle(1);
     expect(nextLedger).toBe(50);
   });
+
+  it('resumes from the persisted cursor after a process restart', async () => {
+    // First run saves cursor 250 after processing.
+    vi.mocked(fetchIndexerCursor).mockResolvedValueOnce(1);
+    vi.mocked(runIndexerPollCycle).mockResolvedValueOnce(250);
+
+    const firstHandle = await startIndexer({ db, rpcUrl: 'https://rpc', contractIds, pollIntervalMs: 1000 });
+    const firstOptions = vi.mocked(startEventListener).mock.calls[0][0];
+    await firstOptions.runPollCycle(1);
+    firstHandle.stop();
+
+    expect(saveIndexerCursor).toHaveBeenCalledWith(db, 250);
+
+    // Simulated restart: DB returns the saved cursor instead of genesis (1).
+    vi.mocked(fetchIndexerCursor).mockResolvedValueOnce(250);
+    await startIndexer({ db, rpcUrl: 'https://rpc', contractIds, pollIntervalMs: 1000 });
+
+    expect(startEventListener).toHaveBeenLastCalledWith(
+      expect.objectContaining({ startLedger: 250, pollIntervalMs: 1000 })
+    );
+  });
 });
