@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 
 // ── SDK mock ──────────────────────────────────────────────────────────────────
@@ -716,5 +716,87 @@ describe('GameView when the backend is unreachable', () => {
     expect(screen.getByText(/failed to fetch galaxy/i)).toBeInTheDocument();
     expect(screen.queryByTestId('galaxy-map')).not.toBeInTheDocument();
     expect(screen.getByTestId('battle-feed')).toBeInTheDocument();
+  });
+});
+
+// ── Subscription cleanup on navigation away (#463) ────────────────────────────
+
+describe('GameView unmount cleanup', () => {
+  /** Tracks every WebSocket opened while a test runs, so leaks are visible. */
+  class TrackedWebSocket {
+    static instances: TrackedWebSocket[] = [];
+    closed = false;
+    constructor(public url: string) {
+      TrackedWebSocket.instances.push(this);
+    }
+    addEventListener() {}
+    removeEventListener() {}
+    send() {}
+    close() {
+      this.closed = true;
+    }
+  }
+
+  let originalWebSocket: typeof WebSocket;
+
+  beforeEach(() => {
+    TrackedWebSocket.instances = [];
+    originalWebSocket = globalThis.WebSocket;
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = TrackedWebSocket;
+  });
+
+  afterEach(() => {
+    (globalThis as unknown as { WebSocket: unknown }).WebSocket = originalWebSocket;
+  });
+
+  it('closes every WebSocket it opened when the player navigates away', () => {
+    const { unmount } = renderGameView();
+
+    unmount();
+
+    expect(TrackedWebSocket.instances.every((socket) => socket.closed)).toBe(true);
+  });
+
+  it('removes every window and document listener it added', () => {
+    const added: Array<[string, unknown]> = [];
+    const removed: Array<[string, unknown]> = [];
+    const spies: Array<{ mockRestore: () => void }> = [];
+    for (const target of [window, document]) {
+      const add = target.addEventListener.bind(target);
+      const remove = target.removeEventListener.bind(target);
+      const addSpy = vi.spyOn(target, 'addEventListener').mockImplementation(((type: string, listener: unknown, opts?: unknown) => {
+        added.push([type, listener]);
+        add(type, listener as EventListener, opts as AddEventListenerOptions);
+      }) as typeof target.addEventListener);
+      const removeSpy = vi.spyOn(target, 'removeEventListener').mockImplementation(((type: string, listener: unknown, opts?: unknown) => {
+        removed.push([type, listener]);
+        remove(type, listener as EventListener, opts as EventListenerOptions);
+      }) as typeof target.removeEventListener);
+      spies.push(addSpy, removeSpy);
+    }
+
+    try {
+      const { unmount } = renderGameView();
+      fireEvent.click(screen.getByText('Select System 42'));
+      unmount();
+
+      for (const [type, listener] of added) {
+        expect(removed).toContainEqual([type, listener]);
+      }
+    } finally {
+      spies.forEach((spy) => spy.mockRestore());
+    }
+  });
+
+  it('leaves no timers running after unmount', () => {
+    vi.useFakeTimers();
+    try {
+      const { unmount } = renderGameView();
+      unmount();
+
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
