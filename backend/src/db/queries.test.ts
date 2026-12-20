@@ -19,6 +19,8 @@ import {
   removeAllianceMember,
   fetchAllianceByPlayer,
   pruneStaleTradeOffers,
+  fetchOpenTradeOffers,
+  acceptTradeOffer,
 } from './queries';
 
 function fakeDb(rows: any[] = []) {
@@ -409,5 +411,94 @@ describe('pruneStaleTradeOffers', () => {
     const closed = await pruneStaleTradeOffers(db, 30);
 
     expect(closed).toEqual([]);
+  });
+});
+
+// ── Trade offers: open list and accept race ───────────────────────────────────
+
+describe('fetchOpenTradeOffers', () => {
+  it('queries only offers whose status is still open, newest first, with paging', async () => {
+    const db = fakeDb([{ offer_id: 3 }]);
+
+    const rows = await fetchOpenTradeOffers(db, 10, 20);
+
+    expect(rows).toEqual([{ offer_id: 3 }]);
+    const [sql, params] = db.query.mock.calls[0];
+    // An accepted (or cancelled) offer has a different status, so it is excluded.
+    expect(sql).toContain("WHERE status = 'open'");
+    expect(sql).toContain('ORDER BY created_at DESC');
+    expect(params).toEqual([10, 20]);
+  });
+
+  it('does not return an offer once it has been accepted', async () => {
+    // A tiny in-memory table that honors the status filter like Postgres would.
+    const table = [
+      { offer_id: 1, status: 'open' },
+      { offer_id: 2, status: 'accepted' },
+    ];
+    const db = {
+      query: vi.fn(async (sql: string) => ({
+        rows: sql.includes("status = 'open'") ? table.filter((row) => row.status === 'open') : table,
+      })),
+    } as any;
+
+    const rows = await fetchOpenTradeOffers(db);
+
+    expect(rows.map((row: any) => row.offer_id)).toEqual([1]);
+  });
+});
+
+describe('acceptTradeOffer concurrent accept race', () => {
+  /** A one-row table whose guarded UPDATE only matches while the offer is open. */
+  function racingDb() {
+    const offer = { offer_id: 7, status: 'open', taker: null as string | null };
+    return {
+      offer,
+      query: vi.fn(async (sql: string, params: any[]) => {
+        if (sql.includes("status = 'open'") && sql.includes('UPDATE')) {
+          if (offer.status !== 'open') return { rows: [] };
+          offer.status = 'accepted';
+          offer.taker = params[1];
+          return { rows: [{ ...offer }] };
+        }
+        return { rows: [] };
+      }),
+    } as any;
+  }
+
+  it('guards the update on the offer still being open', async () => {
+    const db = fakeDb([{ offer_id: 7 }]);
+
+    await acceptTradeOffer(db, 7, 'GTAKER');
+
+    const [sql, params] = db.query.mock.calls[0];
+    expect(sql).toContain('UPDATE trade_offers');
+    expect(sql).toContain("status = 'open'");
+    expect(sql).toContain('RETURNING *');
+    expect(params).toEqual([7, 'GTAKER']);
+  });
+
+  it('lets exactly one of two simultaneous accepts win; the loser gets null', async () => {
+    const db = racingDb();
+
+    const [first, second] = await Promise.all([
+      acceptTradeOffer(db, 7, 'GFIRST'),
+      acceptTradeOffer(db, 7, 'GSECOND'),
+    ]);
+
+    const results = [first, second];
+    expect(results.filter((row) => row !== null)).toHaveLength(1);
+    expect(results.filter((row) => row === null)).toHaveLength(1);
+    // The offer ends up accepted by the single winner, never both.
+    expect(db.offer.status).toBe('accepted');
+    expect(['GFIRST', 'GSECOND']).toContain(db.offer.taker);
+  });
+
+  it('returns null, without throwing, for an offer that was already accepted', async () => {
+    const db = racingDb();
+    await acceptTradeOffer(db, 7, 'GFIRST');
+
+    await expect(acceptTradeOffer(db, 7, 'GLATE')).resolves.toBeNull();
+    expect(db.offer.taker).toBe('GFIRST');
   });
 });
