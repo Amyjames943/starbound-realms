@@ -17,6 +17,24 @@ describe('assertCompatibleStellarSdk', () => {
   });
 });
 
+describe('StarboundClient constructor', () => {
+  it('rejects an invalid contract address at construction time', () => {
+    expect(
+      () =>
+        new StarboundClient({
+          rpcUrl: 'https://example.invalid',
+          networkPassphrase: 'Test SDF Network ; September 2015',
+          contractIds: {
+            galaxyMap: 'not-a-valid-contract-id',
+            resources: CONTRACT_ID,
+            fleet: CONTRACT_ID,
+            battle: CONTRACT_ID,
+          },
+        })
+    ).toThrow(/Invalid contract address for "galaxyMap"/);
+  });
+});
+
 function makeClient(server: Partial<rpc.Server>): StarboundClient {
   const client = new StarboundClient({
     rpcUrl: 'https://example.invalid',

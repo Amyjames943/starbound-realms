@@ -6,6 +6,7 @@ import {
   Networks,
   rpc,
   scValToNative,
+  StrKey,
   Transaction,
   TransactionBuilder,
   xdr,
@@ -164,6 +165,11 @@ export class StarboundClient {
    */
   constructor(config: StarboundClientConfig) {
     assertCompatibleStellarSdk();
+    for (const [name, id] of Object.entries(config.contractIds)) {
+      if (id !== undefined && !StrKey.isValidContract(id)) {
+        throw new Error(`Invalid contract address for "${name}": ${id}`);
+      }
+    }
     this.server = new rpc.Server(config.rpcUrl, { allowHttp: false });
     this.rpcUrl = new URL(config.rpcUrl).toString();
     this.networkPassphrase = config.networkPassphrase;

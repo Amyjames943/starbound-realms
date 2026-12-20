@@ -88,6 +88,12 @@ export function Leaderboard({ players, alliancePlayers, isLoading, error }: Lead
       return <p style={styles.textMuted}>No players yet — claim the first star system.</p>;
     }
 
+    const sortedPlayers = [...players].sort((a, b) => {
+      if (b.systemsOwned !== a.systemsOwned) return b.systemsOwned - a.systemsOwned;
+      if (b.battlesWon !== a.battlesWon) return b.battlesWon - a.battlesWon;
+      return a.address.localeCompare(b.address);
+    });
+
     return (
       <>
         <div style={styles.header} aria-hidden="true">
@@ -98,7 +104,7 @@ export function Leaderboard({ players, alliancePlayers, isLoading, error }: Lead
           <span>Lost</span>
         </div>
         <ol style={styles.list} aria-label="Player leaderboard">
-          {players.map((player, index) => (
+          {sortedPlayers.map((player, index) => (
             <li key={player.address} style={styles.item}>
               <span style={styles.rank}>#{index + 1}</span>
               <span>{truncateAddress(player.address)}</span>

@@ -97,4 +97,21 @@ describe('tradeOfferLimiter (#378)', () => {
     expect(successCount).toBe(10);
     expect(rateLimitedCount).toBe(5);
   });
+
+  it('sets standard rate-limit headers reflecting remaining quota', async () => {
+    const freshApp = express();
+    freshApp.post('/trades-headers', tradeOfferLimiter, (_req, res) => {
+      res.status(201).json({ ok: true });
+    });
+
+    const res1 = await request(freshApp).post('/trades-headers');
+    expect(res1.headers).toHaveProperty('ratelimit-limit');
+    expect(res1.headers).toHaveProperty('ratelimit-remaining');
+
+    const remaining1 = Number(res1.headers['ratelimit-remaining']);
+    const res2 = await request(freshApp).post('/trades-headers');
+    const remaining2 = Number(res2.headers['ratelimit-remaining']);
+
+    expect(remaining2).toBe(remaining1 - 1);
+  });
 });
