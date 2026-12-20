@@ -1678,6 +1678,57 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "cannot accept own trade offer")]
+    fn accept_trade_offer_panics_when_the_creator_accepts_their_own_offer() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let maker = Address::generate(&env);
+        fx.client.mint(&maker, &ResourceType::Iron, &100);
+        fx.client.mint(&maker, &ResourceType::Energy, &100);
+        let offer_id = fx.client.create_trade_offer(
+            &maker,
+            &ResourceType::Iron,
+            &50,
+            &ResourceType::Energy,
+            &20,
+            &100u64,
+        );
+
+        fx.client.accept_trade_offer(&maker, &offer_id);
+    }
+
+    #[test]
+    fn rejected_self_accept_moves_no_funds_and_leaves_the_offer_open() {
+        let env = Env::default();
+        let fx = setup_resources(&env);
+        let maker = Address::generate(&env);
+        let other = Address::generate(&env);
+        fx.client.mint(&maker, &ResourceType::Iron, &100);
+        fx.client.mint(&maker, &ResourceType::Energy, &100);
+        fx.client.mint(&other, &ResourceType::Energy, &100);
+        let offer_id = fx.client.create_trade_offer(
+            &maker,
+            &ResourceType::Iron,
+            &50,
+            &ResourceType::Energy,
+            &20,
+            &100u64,
+        );
+
+        assert!(fx.client.try_accept_trade_offer(&maker, &offer_id).is_err());
+
+        // The offer is still open and the maker's balances are untouched (50 Iron stays escrowed).
+        assert_eq!(fx.client.get_open_trade_offers(&0, &10).len(), 1);
+        assert_eq!(fx.client.balance(&maker, &ResourceType::Iron), 50);
+        assert_eq!(fx.client.balance(&maker, &ResourceType::Energy), 100);
+
+        // A different player can still accept it afterwards.
+        fx.client.accept_trade_offer(&other, &offer_id);
+        assert_eq!(fx.client.get_open_trade_offers(&0, &10).len(), 0);
+        assert_eq!(fx.client.balance(&other, &ResourceType::Iron), 50);
+    }
+
+    #[test]
     #[should_panic(expected = "contract is paused")]
     fn accept_trade_offer_panics_when_contract_is_paused() {
         let env = Env::default();
