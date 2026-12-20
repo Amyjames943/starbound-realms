@@ -46,6 +46,21 @@ Run contract tests with:
 cargo test
 ```
 
+### Fuzz and property tests
+
+Contract fuzz and property tests live inside the normal Rust test suites and are picked up by `cargo test`. To run only a specific property or fuzz test suite locally (and optionally tune iteration counts if using `proptest`), use:
+
+```bash
+# Run all contract tests (includes property/fuzz tests)
+cargo test
+
+# Filter to a specific crate or test name
+cargo test -p galaxy-map prop_
+cargo test -- --nocapture <test_name>
+```
+
+In CI (`.github/workflows/ci.yml`, `contracts` job), property and fuzz tests run as part of the single `cargo test` step with no separate job, custom flags, or dedicated timeout budget beyond the GitHub Actions job default. Keep new property/fuzz tests fast and deterministic so the `contracts` job stays quick.
+
 ### For TypeScript (SDK / backend / frontend)
 
 Use [Vitest](https://vitest.dev/) for unit tests.

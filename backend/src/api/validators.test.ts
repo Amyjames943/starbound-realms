@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { parseStellarAddress, parseIntegerId, validateParam } from './validators';
+import {
+  parseStellarAddress,
+  parseIntegerId,
+  parseFreeText,
+  MAX_FREE_TEXT_LENGTH,
+  validateParam,
+} from './validators';
 
 /** Returns whatever the callback throws, so its properties can be asserted. */
 function getThrown(fn: () => unknown): unknown {
@@ -55,6 +61,25 @@ describe('parseIntegerId', () => {
 
   it('rejects values beyond the safe integer range', () => {
     expect(() => parseIntegerId('99999999999999999999', 'battle ID')).toThrow('Invalid battle ID');
+  });
+});
+
+describe('parseFreeText', () => {
+  it('accepts a free-text value within the maximum length', () => {
+    expect(parseFreeText('  Star Captain  ', 'Display name')).toBe('Star Captain');
+  });
+
+  it('rejects an overlong display-name-like free-text field', () => {
+    const overlong = 'a'.repeat(MAX_FREE_TEXT_LENGTH + 1);
+
+    expect(() => parseFreeText(overlong, 'Display name')).toThrow(
+      `Display name must be at most ${MAX_FREE_TEXT_LENGTH} characters`
+    );
+    expect(getThrown(() => parseFreeText(overlong, 'Display name'))).toHaveProperty('statusCode', 400);
+  });
+
+  it('respects a custom maximum length', () => {
+    expect(() => parseFreeText('abcdef', 'Note', 5)).toThrow('Note must be at most 5 characters');
   });
 });
 
