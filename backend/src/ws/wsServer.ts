@@ -27,6 +27,10 @@ export interface WebSocketLike {
   readyState: number;
   send(data: string): void;
   on(event: string, listener: (...args: unknown[]) => void): void;
+  /** Sends a protocol-level ping frame (ws.WebSocket.ping). Used by the heartbeat. */
+  ping?(): void;
+  /** Forcibly closes the connection (ws.WebSocket.terminate). Used by the heartbeat. */
+  terminate?(): void;
 }
 
 /** OPEN state constant (matches ws.WebSocket.OPEN === 1). */
@@ -37,6 +41,17 @@ export interface WebSocketServerLike {
   clients: Set<WebSocketLike>;
   on(event: string, listener: (...args: unknown[]) => void): void;
   close(cb?: () => void): void;
+}
+
+/** Default interval between heartbeat sweeps, in milliseconds. */
+export const DEFAULT_HEARTBEAT_INTERVAL_MS = 30_000;
+
+export interface WsServerOptions {
+  /**
+   * How often to ping every open client and terminate any client that did not
+   * answer the previous ping. Defaults to DEFAULT_HEARTBEAT_INTERVAL_MS.
+   */
+  heartbeatIntervalMs?: number;
 }
 
 // ── Message protocol (#219) ───────────────────────────────────────────────────
@@ -68,22 +83,40 @@ export function buildWsMessage(event: ContractEvent): WsMessage {
  * Wraps a WebSocketServerLike instance and exposes a single `broadcast` method
  * that the processor calls after persisting each event (#220).
  *
+ * A heartbeat runs on an interval: each sweep pings every open client and
+ * terminates clients that have not answered since the previous ping, so dead
+ * connections do not accumulate.
+ *
  * Usage:
  *   const wss = createWebSocketServer(new WebSocketServer({ server: httpServer }));
  *   // Pass wss.broadcast as the EventBroadcaster to processEvent / persistContractEvents.
  */
 export class WsServer {
   private readonly wss: WebSocketServerLike;
+  /** Liveness per client: false = pinged and no pong received since. */
+  private readonly alive = new WeakMap<WebSocketLike, boolean>();
+  private readonly heartbeatTimer: ReturnType<typeof setInterval>;
 
-  constructor(wss: WebSocketServerLike) {
+  constructor(wss: WebSocketServerLike, options: WsServerOptions = {}) {
     this.wss = wss;
 
     wss.on('connection', (ws: unknown) => {
       const socket = ws as WebSocketLike;
+      this.alive.set(socket, true);
+      socket.on('pong', () => {
+        this.alive.set(socket, true);
+      });
       socket.on('error', () => {
         // Swallow individual client errors so one bad socket doesn't crash the process.
       });
     });
+
+    this.heartbeatTimer = setInterval(
+      () => this.sweepClients(),
+      options.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS
+    );
+    // The heartbeat alone should not keep the process alive.
+    this.heartbeatTimer.unref?.();
   }
 
   /**
@@ -99,8 +132,27 @@ export class WsServer {
     }
   };
 
-  /** Closes the underlying WebSocket server (used in tests / graceful shutdown). */
+  /**
+   * One heartbeat cycle: terminate clients that missed the previous ping,
+   * then ping the remaining open clients and mark them as awaiting a pong.
+   */
+  private sweepClients(): void {
+    for (const client of this.wss.clients) {
+      if (this.alive.get(client) === false) {
+        client.terminate?.();
+        continue;
+      }
+      if (client.readyState !== WS_OPEN) {
+        continue;
+      }
+      this.alive.set(client, false);
+      client.ping?.();
+    }
+  }
+
+  /** Closes the underlying WebSocket server and stops the heartbeat (used in tests / graceful shutdown). */
   close(cb?: () => void): void {
+    clearInterval(this.heartbeatTimer);
     this.wss.close(cb);
   }
 }
