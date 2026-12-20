@@ -55,6 +55,9 @@ export interface Notification {
   message: string;
 }
 
+/** Maximum number of toasts shown at once; extra notifications wait in the queue. */
+export const DEFAULT_MAX_VISIBLE_TOASTS = 3;
+
 interface NotificationContextValue {
   notify: (message: string) => number;
   dismiss: (id: number) => void;
@@ -66,7 +69,14 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
  * Holds the queue of active notifications and renders them in a single,
  * fixed-position toast stack so every error surfaces in the same place.
  */
-export function NotificationProvider({ children }: { children: React.ReactNode }) {
+export function NotificationProvider({
+  children,
+  maxVisible = DEFAULT_MAX_VISIBLE_TOASTS,
+}: {
+  children: React.ReactNode;
+  /** Cap on simultaneously visible toasts. Oldest queued notifications show first. */
+  maxVisible?: number;
+}) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const nextId = useRef(0);
 
@@ -82,11 +92,15 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
   const value = useMemo(() => ({ notify, dismiss }), [notify, dismiss]);
 
+  // Only the oldest `maxVisible` notifications are rendered; the rest stay
+  // queued and appear as visible toasts are dismissed.
+  const visible = notifications.slice(0, Math.max(0, maxVisible));
+
   return (
     <NotificationContext.Provider value={value}>
       {children}
       <div style={styles.stack} aria-live="assertive">
-        {notifications.map((n) => (
+        {visible.map((n) => (
           <div key={n.id} style={styles.toast} role="alert">
             <p style={styles.message}>{n.message}</p>
             <button
