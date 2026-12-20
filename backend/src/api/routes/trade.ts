@@ -73,7 +73,14 @@ function acceptOffer(db: Pool) {
         return;
       }
 
+      // The status check above is not atomic with this update: if another
+      // request accepted the offer in between, the guarded UPDATE matches no
+      // row. Report that as a clean conflict instead of a null trade.
       const trade = await acceptTradeOffer(db, offerId, takerAddr);
+      if (!trade) {
+        res.status(409).json({ error: 'Offer is no longer open' });
+        return;
+      }
       res.json({ trade });
     } catch (err) {
       next(err);
