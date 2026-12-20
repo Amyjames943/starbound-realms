@@ -55,6 +55,9 @@ export interface Notification {
   message: string;
 }
 
+/** How long a toast stays on screen before it dismisses itself. */
+export const DEFAULT_AUTO_DISMISS_MS = 8000;
+
 /** Maximum number of toasts shown at once; extra notifications wait in the queue. */
 export const DEFAULT_MAX_VISIBLE_TOASTS = 3;
 
@@ -72,10 +75,13 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
 export function NotificationProvider({
   children,
   maxVisible = DEFAULT_MAX_VISIBLE_TOASTS,
+  autoDismissMs = DEFAULT_AUTO_DISMISS_MS,
 }: {
   children: React.ReactNode;
   /** Cap on simultaneously visible toasts. Oldest queued notifications show first. */
   maxVisible?: number;
+  /** Time a visible toast stays before dismissing itself. Use 0 to keep toasts until dismissed. */
+  autoDismissMs?: number;
 }) {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const nextId = useRef(0);
@@ -101,20 +107,46 @@ export function NotificationProvider({
       {children}
       <div style={styles.stack} aria-live="assertive">
         {visible.map((n) => (
-          <div key={n.id} style={styles.toast} role="alert">
-            <p style={styles.message}>{n.message}</p>
-            <button
-              type="button"
-              style={styles.dismiss}
-              onClick={() => dismiss(n.id)}
-              aria-label="Dismiss notification"
-            >
-              ×
-            </button>
-          </div>
+          <Toast key={n.id} notification={n} onDismiss={dismiss} autoDismissMs={autoDismissMs} />
         ))}
       </div>
     </NotificationContext.Provider>
+  );
+}
+
+/**
+ * One visible toast. Its timer starts when it is first rendered, so a queued
+ * notification does not run down while it is still waiting for a free slot.
+ */
+function Toast({
+  notification,
+  onDismiss,
+  autoDismissMs,
+}: {
+  notification: Notification;
+  onDismiss: (id: number) => void;
+  autoDismissMs: number;
+}) {
+  const { id, message } = notification;
+
+  useEffect(() => {
+    if (autoDismissMs <= 0) return;
+    const timer = setTimeout(() => onDismiss(id), autoDismissMs);
+    return () => clearTimeout(timer);
+  }, [id, onDismiss, autoDismissMs]);
+
+  return (
+    <div style={styles.toast} role="alert">
+      <p style={styles.message}>{message}</p>
+      <button
+        type="button"
+        style={styles.dismiss}
+        onClick={() => onDismiss(id)}
+        aria-label="Dismiss notification"
+      >
+        ×
+      </button>
+    </div>
   );
 }
 

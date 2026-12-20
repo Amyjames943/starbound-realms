@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import {
   NotificationProvider,
   useNotification,
   BackendNotificationsBridge,
   DEFAULT_MAX_VISIBLE_TOASTS,
+  DEFAULT_AUTO_DISMISS_MS,
 } from './Notifications';
 
 // Mock useNotificationsData so component tests don't need a real backend
@@ -136,6 +137,91 @@ describe('Notifications', () => {
     } finally {
       console.error = original;
     }
+  });
+});
+
+// ── Auto-dismiss ──────────────────────────────────────────────────────────────
+
+describe('Notifications auto-dismiss', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('dismisses a toast after the configured duration', () => {
+    render(
+      <NotificationProvider autoDismissMs={3000}>
+        <Emitter initial="going away" />
+      </NotificationProvider>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('going away');
+
+    act(() => {
+      vi.advanceTimersByTime(2999);
+    });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('uses the default duration when none is configured', () => {
+    renderWithProvider(<Emitter initial="default timing" />);
+
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_AUTO_DISMISS_MS - 1);
+    });
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('keeps toasts until dismissed when autoDismissMs is 0', () => {
+    render(
+      <NotificationProvider autoDismissMs={0}>
+        <Emitter initial="sticky" />
+      </NotificationProvider>
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(DEFAULT_AUTO_DISMISS_MS * 10);
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('sticky');
+  });
+
+  it('starts the timer for a queued toast only once it becomes visible', () => {
+    render(
+      <NotificationProvider maxVisible={1} autoDismissMs={1000}>
+        <Emitter initial="first" />
+        <Emitter initial="second" />
+      </NotificationProvider>
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('first');
+
+    // First toast expires; the queued one appears with a full duration left.
+    act(() => {
+      vi.advanceTimersByTime(1000);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('second');
+
+    act(() => {
+      vi.advanceTimersByTime(999);
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent('second');
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 });
 

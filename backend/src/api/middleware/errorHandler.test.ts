@@ -60,6 +60,46 @@ describe('errorHandler', () => {
     expect(res.body).not.toHaveProperty('stack');
   });
 
+  it('masks internal error details from API clients in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const err = new Error('connect ECONNREFUSED 10.0.0.5:5432 (db password=hunter2)');
+
+    const res = await request(buildApp(err)).get('/boom');
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'Internal server error' });
+    expect(JSON.stringify(res.body)).not.toContain('hunter2');
+    expect(JSON.stringify(res.body)).not.toContain(err.stack as string);
+  });
+
+  it('still logs the real message in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+
+    await request(buildApp(new Error('db exploded'))).get('/boom');
+
+    expect(log).toHaveBeenCalledWith('error', 'db exploded', { statusCode: 500, requestId: undefined });
+  });
+
+  it('keeps the message for client errors (4xx) in production', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const err: AppError = Object.assign(new Error('Invalid battle ID'), { statusCode: 400 });
+
+    const res = await request(buildApp(err)).get('/boom');
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Invalid battle ID' });
+  });
+
+  it('returns the real message and stack in development', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const err = new Error('db exploded');
+
+    const res = await request(buildApp(err)).get('/boom');
+
+    expect(res.status).toBe(500);
+    expect(res.body).toEqual({ error: 'db exploded', stack: err.stack });
+  });
+
   it('includes the stack trace in development', async () => {
     vi.stubEnv('NODE_ENV', 'development');
     const err = new Error('visible');
