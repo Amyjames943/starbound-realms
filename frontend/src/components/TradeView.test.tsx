@@ -96,6 +96,24 @@ describe('TradeView — with open offers', () => {
     expect(ownBtn).toBeDisabled();
   });
 
+  it('never calls acceptOffer for the player\'s own offer, even when clicked', async () => {
+    const acceptOffer = vi.fn().mockResolvedValue({});
+    mockTradeClient({
+      listOffers: vi.fn().mockResolvedValue([OPEN_OFFERS[1]]),
+      acceptOffer,
+    });
+    renderTradeView();
+
+    const ownBtn = await screen.findByRole('button', { name: /your own offer/i });
+    fireEvent.click(ownBtn);
+    await userEvent.setup().click(ownBtn);
+
+    expect(ownBtn).toBeDisabled();
+    expect(ownBtn).toHaveTextContent('Your offer');
+    expect(screen.queryByRole('button', { name: /accept offer #2/i })).not.toBeInTheDocument();
+    expect(acceptOffer).not.toHaveBeenCalled();
+  });
+
   it('enables the Accept button on offers made by other players', async () => {
     renderTradeView();
     const acceptBtn = await screen.findByRole('button', { name: /accept offer #1/i });
