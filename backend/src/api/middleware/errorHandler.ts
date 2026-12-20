@@ -16,8 +16,13 @@ export function errorHandler(
 
   log('error', message, { statusCode, requestId: _req.header('x-request-id') });
 
+  // In production, server errors never expose their internal message; the
+  // real message is only logged above. Client errors (4xx) keep theirs.
+  const clientMessage =
+    process.env.NODE_ENV === 'production' && statusCode >= 500 ? 'Internal server error' : message;
+
   res.status(statusCode).json({
-    error: message,
+    error: clientMessage,
     ...(process.env.NODE_ENV === 'development' && { stack: err.stack }),
   });
 }
