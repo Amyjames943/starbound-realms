@@ -1,7 +1,12 @@
 import React, { useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { NotificationProvider, useNotification, BackendNotificationsBridge } from './Notifications';
+import {
+  NotificationProvider,
+  useNotification,
+  BackendNotificationsBridge,
+  DEFAULT_MAX_VISIBLE_TOASTS,
+} from './Notifications';
 
 // Mock useNotificationsData so component tests don't need a real backend
 vi.mock('../hooks/useNotifications', () => ({
@@ -83,6 +88,44 @@ describe('Notifications', () => {
     rerender(<NotificationProvider>{null}</NotificationProvider>);
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('caps the number of visible toasts at the default maximum', () => {
+    renderWithProvider(
+      <>
+        <Emitter initial="error one" />
+        <Emitter initial="error two" />
+        <Emitter initial="error three" />
+        <Emitter initial="error four" />
+        <Emitter initial="error five" />
+      </>
+    );
+
+    expect(DEFAULT_MAX_VISIBLE_TOASTS).toBe(3);
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(3);
+    expect(alerts[2]).toHaveTextContent('error three');
+    expect(screen.queryByText('error four')).not.toBeInTheDocument();
+  });
+
+  it('shows queued toasts in order as visible ones are dismissed', () => {
+    render(
+      <NotificationProvider maxVisible={2}>
+        <Emitter initial="first" />
+        <Emitter initial="second" />
+        <Emitter initial="third" />
+      </NotificationProvider>
+    );
+
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(screen.queryByText('third')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByLabelText('Dismiss notification')[0]);
+
+    const alerts = screen.getAllByRole('alert');
+    expect(alerts).toHaveLength(2);
+    expect(alerts[0]).toHaveTextContent('second');
+    expect(alerts[1]).toHaveTextContent('third');
   });
 
   it('throws a helpful error when used outside the provider', () => {
